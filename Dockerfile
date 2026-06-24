@@ -1,44 +1,57 @@
-FROM ubuntu:24.04
-
-LABEL org.opencontainers.image.source="https://github.com/tdlib/telegram-bot-api"
-LABEL org.opencontainers.image.description="Telegram Bot API Server for Pelican Panel"
+FROM ubuntu:24.04 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt update -y && apt install -y --no-install-recommends \
-    build-essential \
-    clang \
+RUN apt-get update && apt-get install -y \
+    git \
+    g++ \
+    make \
     cmake \
     gperf \
-    git \
-    ca-certificates \
-    openssl \
     libssl-dev \
     zlib1g-dev \
-    tini \
-    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+
+RUN git clone --recursive https://github.com/tdlib/telegram-bot-api.git .
+
+RUN mkdir build \
+    && cd build \
+    && cmake -DCMAKE_BUILD_TYPE=Release .. \
+    && cmake --build . --target install -j"$(nproc)"
+
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
     bash \
- && git clone --recursive https://github.com/tdlib/telegram-bot-api.git /tmp/telegram-bot-api \
- && cmake -S /tmp/telegram-bot-api -B /tmp/telegram-bot-api/build -DCMAKE_BUILD_TYPE=Release \
- && cmake --build /tmp/telegram-bot-api/build --target install -j"$(nproc)" \
- && rm -rf /tmp/telegram-bot-api /var/lib/apt/lists/*
+    ca-certificates \
+    libssl3t64 \
+    zlib1g \
+    libstdc++6 \
+    tini \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-api
 
 RUN useradd -m -d /home/container -s /bin/bash container
 
-ENV USER=container
-ENV HOME=/home/container
+USER container
+
+ENV USER=container HOME=/home/container
 
 WORKDIR /home/container
 
-COPY entrypoint.sh /entrypoint.sh
-
-RUN chmod +x /entrypoint.sh \
- && chown container:container /entrypoint.sh \
- && chown -R container:container /home/container
-
-USER container
-
 STOPSIGNAL SIGINT
 
+COPY --chown=container:container entrypoint.sh /entrypoint.sh
+
+RUN chmod +x /entrypoint.sh
+
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
+
 CMD ["/entrypoint.sh"]
