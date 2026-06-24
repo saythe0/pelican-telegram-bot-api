@@ -1,0 +1,18 @@
+# Local env/secrets
+.env
+.env.*
+!.env.example
+
+# Docker/local runtime
+data/
+tmp/
+*.log
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# GitHub Actions/local tooling
+*.local
